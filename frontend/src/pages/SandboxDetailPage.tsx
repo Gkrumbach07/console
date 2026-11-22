@@ -147,7 +147,7 @@ const SandboxDetailPage: React.FC<SandboxDetailPageProps> = (props) => {
           title={
             isGone && sandbox.data
               ? `Sandbox ${sandboxName} no longer exists`
-              : `Failed to load sandbox ${sandboxName}`
+              : `Couldn't load sandbox ${sandboxName}`
           }
           actionLinks={
             <Button variant="link" onClick={() => sandbox.refetch()}>
@@ -193,7 +193,7 @@ const SandboxDetailPage: React.FC<SandboxDetailPageProps> = (props) => {
                   startSandbox.mutate(sandboxName, {
                     onError: (err) =>
                       addDanger(
-                        `Failed to start sandbox: ${(err as Error).message}`,
+                        `Couldn't start the sandbox: ${(err as Error).message}`,
                       ),
                   })
                 }
@@ -212,7 +212,7 @@ const SandboxDetailPage: React.FC<SandboxDetailPageProps> = (props) => {
                   stopSandbox.mutate(sandboxName, {
                     onError: (err) =>
                       addDanger(
-                        `Failed to stop sandbox: ${(err as Error).message}`,
+                        `Couldn't stop the sandbox: ${(err as Error).message}`,
                       ),
                   })
                 }
@@ -234,7 +234,7 @@ const SandboxDetailPage: React.FC<SandboxDetailPageProps> = (props) => {
         </Flex>
         {refreshFailed && (
           <RefreshErrorAlert
-            title="The sandbox could not be refreshed"
+            title="Couldn't refresh the sandbox"
             error={sandbox.error}
             onRetry={() => sandbox.refetch()}
             className="pf-v6-u-mt-md"
@@ -244,7 +244,7 @@ const SandboxDetailPage: React.FC<SandboxDetailPageProps> = (props) => {
       </PageSection>
       <ConfirmDeleteModal
         title="Delete sandbox?"
-        body={`Sandbox "${sandboxName}" will be permanently deleted. This cannot be undone.`}
+        body={`Sandbox "${sandboxName}" will be permanently deleted. This can't be undone.`}
         confirmName={sandboxName}
         isOpen={isDeleteOpen}
         isDeleting={deleteSandbox.isPending}
