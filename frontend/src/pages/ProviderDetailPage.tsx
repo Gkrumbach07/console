@@ -160,9 +160,8 @@ const ProviderDetailPage: React.FC<ProviderDetailPageProps> = ({
   const inlineSecretNames = [
     ...new Set(
       Object.values(
-        refreshStatus.data?.find(
-          (status) => status.credentialKey === inlineKey,
-        )?.materialSecrets ?? {},
+        refreshStatus.data?.find((status) => status.credentialKey === inlineKey)
+          ?.materialSecrets ?? {},
       ),
     ),
   ];

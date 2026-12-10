@@ -50,7 +50,9 @@ const rowsOf = (labels?: Record<string, string>): LabelRow[] =>
 // Rows as the request carries them. A row without a key is not a label.
 const labelsOf = (rows: LabelRow[]): Record<string, string> =>
   Object.fromEntries(
-    rows.filter((row) => row.key.trim()).map((row) => [row.key.trim(), row.value]),
+    rows
+      .filter((row) => row.key.trim())
+      .map((row) => [row.key.trim(), row.value]),
   );
 
 const sameLabels = (
@@ -170,11 +172,13 @@ const SecretForm: React.FC<SecretFormModalProps> = ({
     : t('secrets.form.createTitle');
 
   return (
-    <Modal variant="medium" isOpen={isOpen} onClose={onClose} aria-label={title}>
-      <ModalHeader
-        title={title}
-        description={t('secrets.form.description')}
-      />
+    <Modal
+      variant="medium"
+      isOpen={isOpen}
+      onClose={onClose}
+      aria-label={title}
+    >
+      <ModalHeader title={title} description={t('secrets.form.description')} />
       <ModalBody>
         <Form
           onSubmit={(event) => {
@@ -269,10 +273,7 @@ const SecretForm: React.FC<SecretFormModalProps> = ({
             </FormHelperText>
           </FormGroup>
           {isEdit ? (
-            <FormGroup
-              label={t('secrets.form.use')}
-              fieldId="secret-use-fixed"
-            >
+            <FormGroup label={t('secrets.form.use')} fieldId="secret-use-fixed">
               {secret.refreshUse ? (
                 <LabelGroup numLabels={16}>
                   {secret.refreshUse.allowedEndpoints.map((endpoint) => (
