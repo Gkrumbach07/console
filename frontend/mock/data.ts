@@ -21,6 +21,7 @@ import type {
   SandboxPhase,
   SandboxPolicyView,
   SandboxTemplate,
+  Secret,
   ServiceEndpoint,
   Workspace,
   WorkspaceMember,
@@ -1037,6 +1038,33 @@ export const refreshStatus: Record<string, CredentialRefreshStatus[]> = {
       strategy: 'static',
       status: 'active',
       expiresAtMs: now + days(90),
+    },
+  ],
+};
+
+// ---------------------------------------------------------------------------
+// Workspace secrets
+// ---------------------------------------------------------------------------
+
+export const secrets: Record<string, Secret[]> = {
+  default: [
+    {
+      metadata: mkMeta('acme-oauth-client', 'default', {
+        createdAgo: days(12),
+        labels: { team: 'platform' },
+      }),
+      description: 'Client secret of the shared Acme OAuth application',
+      refreshUse: {
+        allowedEndpoints: ['https://login.acme.example/oauth2/token'],
+      },
+      valueUpdatedAtMs: now - days(3),
+    },
+    {
+      metadata: mkMeta('break-glass-token', 'default', {
+        createdAgo: days(40),
+      }),
+      description: 'Kept for the on-call runbook',
+      valueUpdatedAtMs: now - days(40),
     },
   ],
 };

@@ -17,6 +17,10 @@ import {
   FlexItem,
   Label,
   LabelGroup,
+  Modal,
+  ModalBody,
+  ModalFooter,
+  ModalHeader,
   PageSection,
   Spinner,
   Stack,
@@ -31,6 +35,7 @@ import { PencilAltIcon } from '@patternfly/react-icons';
 import {
   useConfigureProviderRefresh,
   useDeleteProviderRefresh,
+  useInlineProviderRefreshSecrets,
   useProvider,
   useProviderProfiles,
   useProviderRefreshStatus,
@@ -38,6 +43,7 @@ import {
 } from '../api/providers';
 import { useAlerts } from '../app/AlertContext';
 import { useWorkspaceRole } from '../api/rbac';
+import { useSecrets } from '../api/secrets';
 import ConfigureRefreshModal from '../components/provider/ConfigureRefreshModal';
 import ConfirmDeleteModal from '../components/ConfirmDeleteModal';
 import CredentialRefreshCard from '../components/provider/CredentialRefreshCard';
@@ -50,6 +56,7 @@ import LabelsList from '../components/LabelsList';
 import RefreshErrorAlert, {
   isRefreshError,
 } from '../components/RefreshErrorAlert';
+import { useI18n } from '../i18n';
 import { formatTimestamp } from '../utils/formatters';
 import {
   isProfileExportable,
@@ -88,10 +95,21 @@ const ProviderDetailPage: React.FC<ProviderDetailPageProps> = ({
   );
   const rotateMutation = useRotateProviderCredential(workspace, providerName);
   const deleteMutation = useDeleteProviderRefresh(workspace, providerName);
+  const inlineMutation = useInlineProviderRefreshSecrets(
+    workspace,
+    providerName,
+  );
+  // What Configure refresh can take secret material from. Only a workspace
+  // admin configures refresh, so nobody else asks for the list here. When the
+  // gateway does not serve secrets, or they cannot be read, the dialog is the
+  // one it was without them.
+  const secrets = useSecrets(workspace, { enabled: isWorkspaceAdmin });
+  const { t } = useI18n('workspaces');
   const { addSuccess, addDanger } = useAlerts();
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isConfigureOpen, setIsConfigureOpen] = useState(false);
   const [deleteRefreshKey, setDeleteRefreshKey] = useState<string | null>(null);
+  const [inlineKey, setInlineKey] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<string | number>('details');
 
   // Whether the provider has a profile is not known until the profiles are.
@@ -133,6 +151,21 @@ const ProviderDetailPage: React.FC<ProviderDetailPageProps> = ({
   if (!data) {
     return null;
   }
+
+  const closeInline = () => {
+    setInlineKey(null);
+    inlineMutation.reset();
+  };
+  // The secrets the refresh of the credential being inlined references.
+  const inlineSecretNames = [
+    ...new Set(
+      Object.values(
+        refreshStatus.data?.find(
+          (status) => status.credentialKey === inlineKey,
+        )?.materialSecrets ?? {},
+      ),
+    ),
+  ];
 
   const configEntries = Object.entries(data.config ?? {});
   // The profile the provider's type resolves to says which credentials it
@@ -358,6 +391,7 @@ const ProviderDetailPage: React.FC<ProviderDetailPageProps> = ({
                   onDelete={(credentialKey) =>
                     setDeleteRefreshKey(credentialKey)
                   }
+                  onInlineSecrets={setInlineKey}
                 />
               </StackItem>
               {!profilesUnavailable && (
@@ -460,6 +494,7 @@ const ProviderDetailPage: React.FC<ProviderDetailPageProps> = ({
         isOpen={isConfigureOpen}
         credentialNames={refreshKeys}
         profile={profile}
+        secrets={secrets.data}
         isSubmitting={configureMutation.isPending}
         error={
           configureMutation.isError
@@ -480,6 +515,60 @@ const ProviderDetailPage: React.FC<ProviderDetailPageProps> = ({
           configureMutation.reset();
         }}
       />
+      <Modal
+        variant="small"
+        isOpen={inlineKey !== null}
+        onClose={closeInline}
+        aria-label={t('secrets.refresh.inlineTitle')}
+      >
+        <ModalHeader title={t('secrets.refresh.inlineTitle')} />
+        <ModalBody>
+          {t('secrets.refresh.inlineBody', {
+            credential: inlineKey ?? '',
+            secrets: inlineSecretNames.join(', '),
+          })}
+          {inlineMutation.isError && (
+            <Alert
+              variant="danger"
+              isInline
+              title={t('secrets.refresh.inlineFailed')}
+              className="pf-v6-u-mt-md"
+              data-testid="inline-secrets-error"
+            >
+              {(inlineMutation.error as Error).message}
+            </Alert>
+          )}
+        </ModalBody>
+        <ModalFooter>
+          <Button
+            variant="primary"
+            isLoading={inlineMutation.isPending}
+            isDisabled={inlineMutation.isPending}
+            data-testid="inline-secrets-confirm"
+            onClick={() => {
+              if (inlineKey) {
+                inlineMutation.mutate(inlineKey, {
+                  onSuccess: () => {
+                    addSuccess(
+                      t('secrets.refresh.inlined', { credential: inlineKey }),
+                    );
+                    closeInline();
+                  },
+                });
+              }
+            }}
+          >
+            {t('secrets.refresh.inlineConfirm')}
+          </Button>
+          <Button
+            variant="link"
+            onClick={closeInline}
+            isDisabled={inlineMutation.isPending}
+          >
+            {t('secrets.form.cancel')}
+          </Button>
+        </ModalFooter>
+      </Modal>
       <ConfirmDeleteModal
         title="Delete credential refresh"
         body={`Remove automatic refresh for credential "${deleteRefreshKey ?? ''}"? The credential value will remain but will no longer be refreshed.`}

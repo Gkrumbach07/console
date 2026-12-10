@@ -115,6 +115,10 @@ export const providerKeys = {
     ['provider-refresh', workspace, name] as const,
 };
 
+export const secretKeys = {
+  all: (workspace: string) => ['secrets', workspace] as const,
+};
+
 export const policyKeys = {
   // Every sandbox's policy view and effective policy. Setting or deleting the
   // gateway-global policy changes all of them.

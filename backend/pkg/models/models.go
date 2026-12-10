@@ -334,6 +334,27 @@ type CredentialRefreshStatus struct {
 	NextRefreshAtMs      int64  `json:"nextRefreshAtMs,omitempty"`
 	LastRefreshAtMs      int64  `json:"lastRefreshAtMs,omitempty"`
 	LastErrorAtMs        int64  `json:"lastErrorAtMs,omitempty"`
+	// MaterialSecrets is the workspace secrets the refresh draws on: material
+	// key to secret name. Names, never values.
+	MaterialSecrets map[string]string `json:"materialSecrets,omitempty"`
+}
+
+// SecretRefreshUse mirrors openshell.v1.SecretRefreshUse: the token endpoints
+// a secret's value may be sent to as refresh material, as the gateway
+// normalized them.
+type SecretRefreshUse struct {
+	AllowedEndpoints []string `json:"allowedEndpoints"`
+}
+
+// Secret mirrors openshell.v1.Secret, a workspace secret. The message has no
+// value field: the gateway never returns one from Get or List, so there is
+// nothing to strip here and nothing secret in this type. RefreshUse is absent
+// for a reveal-only secret, which no refresh can use.
+type Secret struct {
+	RefreshUse       *SecretRefreshUse `json:"refreshUse,omitempty"`
+	Description      string            `json:"description,omitempty"`
+	Metadata         ObjectMeta        `json:"metadata"`
+	ValueUpdatedAtMs int64             `json:"valueUpdatedAtMs,omitempty"`
 }
 
 // ProfileCredential mirrors openshell.v1.ProviderProfileCredential — the

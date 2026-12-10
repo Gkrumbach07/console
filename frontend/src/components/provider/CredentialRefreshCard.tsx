@@ -5,6 +5,7 @@ import {
   CardBody,
   CardHeader,
   CardTitle,
+  Content,
   Flex,
   FlexItem,
   Label,
@@ -15,6 +16,7 @@ import {
 import { SyncAltIcon, TrashIcon } from '@patternfly/react-icons';
 import { Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
 
+import { useI18n } from '../../i18n';
 import { formatTimestamp } from '../../utils/formatters';
 import type { CredentialRefreshStatus } from '../../types';
 import RefreshErrorAlert from '../RefreshErrorAlert';
@@ -38,7 +40,19 @@ type CredentialRefreshCardProps = {
   onRotate: (credentialKey: string) => void;
   isRotating: boolean;
   onDelete: (credentialKey: string) => void;
+  // Asks to give a credential's refresh its own copy of the workspace secrets
+  // it references. Offered only for a refresh that references one.
+  onInlineSecrets?: (credentialKey: string) => void;
 };
+
+// The workspace secrets a refresh draws on, as "material key: secret name"
+// pairs in the order of the keys.
+const secretReferences = (
+  status: CredentialRefreshStatus,
+): [string, string][] =>
+  Object.entries(status.materialSecrets ?? {}).sort(([a], [b]) =>
+    a.localeCompare(b),
+  );
 
 type Recovery = {
   label: string;
@@ -99,7 +113,9 @@ const CredentialRefreshCard: React.FC<CredentialRefreshCardProps> = ({
   onRotate,
   isRotating,
   onDelete,
+  onInlineSecrets,
 }) => {
+  const { t } = useI18n('workspaces');
   const needingRecovery = refreshStatuses.filter(
     (status) => status.recoveryAction,
   );
@@ -201,7 +217,48 @@ const CredentialRefreshCard: React.FC<CredentialRefreshCardProps> = ({
                 <Tbody>
                   {refreshStatuses.map((cred) => (
                     <Tr key={cred.credentialKey}>
-                      <Td dataLabel="Credential key">{cred.credentialKey}</Td>
+                      <Td dataLabel="Credential key">
+                        {cred.credentialKey}
+                        {/* The workspace secrets the refresh draws on, under
+                            the credential they mint: a column of its own
+                            would widen a table that is already wide. */}
+                        {secretReferences(cred).length > 0 && (
+                          <Flex
+                            gap={{ default: 'gapXs' }}
+                            alignItems={{ default: 'alignItemsCenter' }}
+                            className="pf-v6-u-mt-xs"
+                            data-testid={`refresh-secrets-${cred.credentialKey}`}
+                          >
+                            <FlexItem>
+                              <Content component="small">
+                                {t('secrets.refresh.column')}
+                              </Content>
+                            </FlexItem>
+                            {secretReferences(cred).map(([key, secret]) => (
+                              <FlexItem key={key}>
+                                <Label isCompact variant="outline">
+                                  {key}: {secret}
+                                </Label>
+                              </FlexItem>
+                            ))}
+                            {isAdmin && onInlineSecrets && (
+                              <FlexItem>
+                                <Button
+                                  variant="link"
+                                  isInline
+                                  size="sm"
+                                  onClick={() =>
+                                    onInlineSecrets(cred.credentialKey)
+                                  }
+                                  data-testid={`inline-secrets-${cred.credentialKey}`}
+                                >
+                                  {t('secrets.refresh.inline')}
+                                </Button>
+                              </FlexItem>
+                            )}
+                          </Flex>
+                        )}
+                      </Td>
                       <Td dataLabel="Strategy">
                         <Label isCompact color="blue">
                           {cred.strategy}

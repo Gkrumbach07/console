@@ -27,6 +27,7 @@ const (
 	Unauthenticated    ResponseCode = "unauthenticated"
 	Conflict           ResponseCode = "conflict"
 	GatewayUnavailable ResponseCode = "gateway_unavailable"
+	NotImplemented     ResponseCode = "not_implemented"
 	ResourceExhausted  ResponseCode = "resource_exhausted"
 	InvalidBody        ResponseCode = "invalid_body"
 	InvalidRoute       ResponseCode = "invalid_route"
@@ -47,6 +48,7 @@ const (
 	InvalidRule        ResponseCode = "invalid_rule"
 	InvalidStrategy    ResponseCode = "invalid_strategy"
 	InvalidProfile     ResponseCode = "invalid_profile"
+	InvalidSecret      ResponseCode = "invalid_secret"
 	MissingFile        ResponseCode = "missing_file"
 	FileReadError      ResponseCode = "read_error"
 	FileUploadFailed   ResponseCode = "upload_failed"
@@ -112,6 +114,12 @@ func WriteSDKError(w http.ResponseWriter, err error) {
 	case openshell.IsUnavailable(err) || openshell.IsDeadlineExceeded(err):
 		slog.Warn("gateway error", "code", "Unavailable", "message", msg)
 		WriteError(w, http.StatusBadGateway, GatewayUnavailable, "OpenShell gateway is unreachable")
+	case openshell.IsUnimplemented(err):
+		// The gateway does not have the call: it is from before the feature.
+		// That is not a failure of the gateway or of the BFF, and the UI
+		// tells the two apart to say so instead of reporting an error.
+		slog.Warn("gateway error", "code", "Unimplemented", "message", msg)
+		WriteError(w, http.StatusNotImplemented, NotImplemented, msg)
 	default:
 		if writeRawStatusError(w, err) {
 			return
@@ -146,6 +154,7 @@ var rawStatusResponses = map[codes.Code]rawStatusResponse{
 	codes.Unauthenticated:    {status: http.StatusUnauthorized, code: Unauthenticated},
 	codes.Aborted:            {status: http.StatusConflict, code: Conflict},
 	codes.ResourceExhausted:  {status: http.StatusTooManyRequests, code: ResourceExhausted},
+	codes.Unimplemented:      {status: http.StatusNotImplemented, code: NotImplemented},
 	codes.Unavailable:        {status: http.StatusBadGateway, code: GatewayUnavailable, message: "OpenShell gateway is unreachable"},
 	codes.DeadlineExceeded:   {status: http.StatusBadGateway, code: GatewayUnavailable, message: "OpenShell gateway is unreachable"},
 }

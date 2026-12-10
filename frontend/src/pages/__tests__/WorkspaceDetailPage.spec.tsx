@@ -17,6 +17,10 @@ jest.mock('../MemberListPage', () => ({
   __esModule: true,
   default: () => <div data-testid="member-list" />,
 }));
+jest.mock('../SecretListPage', () => ({
+  __esModule: true,
+  default: () => <div data-testid="secret-list" />,
+}));
 jest.mock('../../components/TemplatesTab', () => ({
   __esModule: true,
   default: () => <div data-testid="templates-tab" />,
@@ -28,6 +32,10 @@ jest.mock('../../components/provider/ProfilesTab', () => ({
 
 jest.mock('../../api/providers', () => ({
   useProviders: jest.fn(() => ({ data: [] })),
+}));
+let mockSecrets: { data?: unknown[]; isError?: boolean } = { data: [] };
+jest.mock('../../api/secrets', () => ({
+  useSecrets: jest.fn(() => mockSecrets),
 }));
 jest.mock('../../api/sandboxes', () => ({
   useSandboxes: jest.fn(() => ({ data: [] })),
@@ -115,6 +123,7 @@ describe('WorkspaceDetailPage', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockServicesFeature = true;
+    mockSecrets = { data: [] };
     mockUseWorkspace.mockReturnValue({
       isLoading: false,
       isError: false,
@@ -196,6 +205,28 @@ describe('WorkspaceDetailPage', () => {
     expect(rows[1]).toHaveTextContent('other');
     expect(rows[1]).toHaveTextContent('127.0.0.1:3000');
     expect(within(rows[1]).getAllByRole('cell')[1]).toHaveTextContent(/^-$/);
+  });
+
+  // Every member of a workspace can read its secrets' metadata, so the tab
+  // is always there, with the number of secrets once they are read.
+  it('has a Secrets tab that counts the secrets', () => {
+    mockSecrets = { data: [{}, {}, {}] };
+    renderPage();
+    expect(screen.getByRole('tab', { name: /Secrets/ })).toHaveTextContent(
+      'Secrets 3',
+    );
+    fireEvent.click(screen.getByRole('tab', { name: /Secrets/ }));
+    expect(screen.getByTestId('secret-list')).toBeInTheDocument();
+  });
+
+  // On a gateway that does not serve secrets there is nothing to count; the
+  // tab stays, and says why inside.
+  it('shows the Secrets tab without a count when the secrets cannot be read', () => {
+    mockSecrets = { data: undefined, isError: true };
+    renderPage();
+    expect(screen.getByRole('tab', { name: /Secrets/ })).toHaveTextContent(
+      /^Secrets\s*$/,
+    );
   });
 
   it('counts the endpoints on the tab', () => {

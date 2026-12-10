@@ -21,6 +21,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { useFeatureFlags } from '../api/auth';
 import { useProviders } from '../api/providers';
+import { useSecrets } from '../api/secrets';
 import { useTemplates } from '../api/templates';
 import {
   useMembers,
@@ -35,10 +36,12 @@ import RefreshErrorAlert, {
 } from '../components/RefreshErrorAlert';
 import ServiceEndpointsTable from '../components/ServiceEndpointsTable';
 import TemplatesTab from '../components/TemplatesTab';
+import { useI18n } from '../i18n';
 import { useSlots } from '../slots';
 import { formatTimestamp } from '../utils/formatters';
 import MemberListPage from './MemberListPage';
 import ProviderListPage from './ProviderListPage';
+import SecretListPage from './SecretListPage';
 import SandboxListPage from './SandboxListPage';
 import type { CredentialInputSlot } from '../types';
 
@@ -68,6 +71,8 @@ const WorkspaceDetailPage: React.FC<WorkspaceDetailPageProps> = ({
   const templateCount = useTemplates(workspace);
   const providerCount = useProviders(workspace);
   const memberCount = useMembers(workspace);
+  const secretCount = useSecrets(workspace);
+  const { t } = useI18n('workspaces');
   const features = useFeatureFlags();
   const services = useWorkspaceServices(workspace, {
     enabled: features.services,
@@ -245,6 +250,22 @@ const WorkspaceDetailPage: React.FC<WorkspaceDetailPageProps> = ({
           >
             <TabPanel>
               <MemberListPage workspace={workspace} />
+            </TabPanel>
+          </Tab>
+          <Tab
+            eventKey="secrets"
+            title={
+              <TabTitleText>
+                {t('secrets.tab')}{' '}
+                {secretCount.data && (
+                  <Badge isRead>{secretCount.data.length}</Badge>
+                )}
+              </TabTitleText>
+            }
+            data-testid="tab-secrets"
+          >
+            <TabPanel>
+              <SecretListPage workspace={workspace} />
             </TabPanel>
           </Tab>
           {features.services && (

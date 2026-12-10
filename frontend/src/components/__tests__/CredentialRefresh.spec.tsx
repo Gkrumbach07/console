@@ -3,7 +3,11 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 
 import ConfigureRefreshModal from '../provider/ConfigureRefreshModal';
 import CredentialRefreshCard from '../provider/CredentialRefreshCard';
-import type { CredentialRefreshStatus, ProviderProfile } from '../../types';
+import type {
+  CredentialRefreshStatus,
+  ProviderProfile,
+  Secret,
+} from '../../types';
 
 describe('CredentialRefreshCard', () => {
   const renderCard = (statuses: CredentialRefreshStatus[], isAdmin = true) =>
@@ -218,6 +222,69 @@ describe('CredentialRefreshCard', () => {
     expect(
       screen.queryByText('No credential refresh configured'),
     ).not.toBeInTheDocument();
+  });
+
+  describe('workspace secrets', () => {
+    const referencing: CredentialRefreshStatus = {
+      credentialKey: 'ACME_ACCESS_TOKEN',
+      strategy: 'OAUTH2_CLIENT_CREDENTIALS',
+      status: 'active',
+      materialSecrets: { client_secret: 'acme-oauth-client' },
+    };
+
+    it('shows which secret supplies which material', () => {
+      renderCard([healthy, referencing]);
+      expect(
+        screen.getByTestId('refresh-secrets-ACME_ACCESS_TOKEN'),
+      ).toHaveTextContent('client_secret: acme-oauth-client');
+      // Nothing is said for a refresh that references none.
+      expect(
+        screen.queryByTestId('refresh-secrets-GCP_SA_ACCESS_TOKEN'),
+      ).not.toBeInTheDocument();
+    });
+
+    // A workspace user sees what a refresh draws on, and cannot change it.
+    it('shows the references to a user without the action', () => {
+      render(
+        <CredentialRefreshCard
+          refreshStatuses={[referencing]}
+          isAdmin={false}
+          onConfigure={jest.fn()}
+          hasCredentials
+          onRotate={jest.fn()}
+          isRotating={false}
+          onDelete={jest.fn()}
+          onInlineSecrets={jest.fn()}
+        />,
+      );
+      expect(
+        screen.getByTestId('refresh-secrets-ACME_ACCESS_TOKEN'),
+      ).toHaveTextContent('client_secret: acme-oauth-client');
+      expect(
+        screen.queryByTestId('inline-secrets-ACME_ACCESS_TOKEN'),
+      ).not.toBeInTheDocument();
+    });
+
+    it('offers to inline only where a secret is referenced', () => {
+      const onInlineSecrets = jest.fn();
+      render(
+        <CredentialRefreshCard
+          refreshStatuses={[healthy, referencing]}
+          isAdmin
+          onConfigure={jest.fn()}
+          hasCredentials
+          onRotate={jest.fn()}
+          isRotating={false}
+          onDelete={jest.fn()}
+          onInlineSecrets={onInlineSecrets}
+        />,
+      );
+      expect(
+        screen.queryByTestId('inline-secrets-GCP_SA_ACCESS_TOKEN'),
+      ).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('inline-secrets-ACME_ACCESS_TOKEN'));
+      expect(onInlineSecrets).toHaveBeenCalledWith('ACME_ACCESS_TOKEN');
+    });
   });
 
   it('says no refresh is configured when the gateway says there is none', () => {
@@ -454,6 +521,149 @@ describe('ConfigureRefreshModal', () => {
   // Refresh material is secret, and the dialog is closed by its owner when a
   // submit succeeds as well as by Cancel. However it closes, nothing typed in
   // it may be there the next time it opens.
+  describe('with workspace secrets', () => {
+    const TOKEN_URL = 'https://login.acme.example/oauth2/token';
+    // A profile that declares a client-credentials refresh at one endpoint.
+    const acme: ProviderProfile = {
+      id: 'acme-api',
+      displayName: 'Acme API',
+      category: 'OTHER',
+      inferenceCapable: false,
+      resourceVersion: 1,
+      credentials: [
+        {
+          name: 'access_token',
+          envVars: ['ACME_ACCESS_TOKEN'],
+          required: false,
+          refresh: {
+            strategy: 'OAUTH2_CLIENT_CREDENTIALS',
+            tokenUrl: TOKEN_URL,
+            material: [
+              { name: 'client_id', required: true, secret: false },
+              { name: 'client_secret', required: true, secret: true },
+            ],
+          },
+        },
+      ],
+    };
+    const secret = (name: string, allowedEndpoints?: string[]): Secret => ({
+      metadata: { id: name, name, createdAtMs: 1, resourceVersion: 1 },
+      refreshUse: allowedEndpoints ? { allowedEndpoints } : undefined,
+    });
+    const secrets = [
+      secret('acme-oauth-client', [TOKEN_URL]),
+      secret('other-idp', ['https://login.other.example/token']),
+      secret('break-glass'),
+    ];
+
+    const renderWith = (available: Secret[] | undefined) => {
+      render(
+        <ConfigureRefreshModal
+          isOpen
+          credentialNames={['ACME_ACCESS_TOKEN']}
+          profile={acme}
+          secrets={available}
+          isSubmitting={false}
+          onSubmit={onSubmit}
+          onClose={jest.fn()}
+        />,
+      );
+      fireEvent.change(screen.getByTestId('refresh-credential-key'), {
+        target: { value: 'ACME_ACCESS_TOKEN' },
+      });
+    };
+
+    const options = (testId: string) =>
+      Array.from(screen.getByTestId(testId).querySelectorAll('option')).map(
+        (option) => (option as HTMLOptionElement).value,
+      );
+
+    // The gateway wants a referenced key in secretMaterialKeys as well, so
+    // that a gateway from before workspace secrets refuses the request, and
+    // refuses a key that is in both material and materialSecrets.
+    it('sends a referenced key in materialSecrets and secretMaterialKeys, and not in material', () => {
+      renderWith(secrets);
+      fireEvent.change(screen.getByLabelText('Material value 0'), {
+        target: { value: 'acme-client' },
+      });
+      fireEvent.change(screen.getByTestId('material-source-1'), {
+        target: { value: 'secret' },
+      });
+      fireEvent.change(screen.getByTestId('material-secret-1'), {
+        target: { value: 'acme-oauth-client' },
+      });
+      fireEvent.click(screen.getByTestId('configure-refresh-submit'));
+
+      expect(onSubmit).toHaveBeenCalledWith({
+        credentialKey: 'ACME_ACCESS_TOKEN',
+        strategy: 'oauth2-client-credentials',
+        material: { client_id: 'acme-client' },
+        materialSecrets: { client_secret: 'acme-oauth-client' },
+        secretMaterialKeys: ['client_secret'],
+      });
+    });
+
+    // A secret names the only token endpoints its value may be sent to, and
+    // one made without any cannot back a refresh at all.
+    it('offers only the secrets that allow the token endpoint', () => {
+      renderWith(secrets);
+      fireEvent.change(screen.getByTestId('material-source-1'), {
+        target: { value: 'secret' },
+      });
+      expect(options('material-secret-1')).toEqual(['', 'acme-oauth-client']);
+      expect(screen.getByTestId('material-secret-help')).toHaveTextContent(
+        `Only secrets that allow ${TOKEN_URL} are offered.`,
+      );
+    });
+
+    it('offers the choice for secret material only', () => {
+      renderWith(secrets);
+      // client_id is not secret material.
+      expect(screen.queryByTestId('material-source-0')).not.toBeInTheDocument();
+      expect(screen.getByTestId('material-source-1')).toBeInTheDocument();
+    });
+
+    it('waits for a secret to be chosen before it can be submitted', () => {
+      renderWith(secrets);
+      fireEvent.change(screen.getByTestId('material-source-1'), {
+        target: { value: 'secret' },
+      });
+      expect(screen.getByTestId('configure-refresh-submit')).toBeDisabled();
+      // Going back to a typed value makes the entry an ordinary one again.
+      fireEvent.change(screen.getByTestId('material-source-1'), {
+        target: { value: 'value' },
+      });
+      expect(screen.getByTestId('configure-refresh-submit')).toBeEnabled();
+      expect(screen.getByLabelText('Material value 1')).toHaveValue('');
+    });
+
+    // A reference under a strategy that takes none would be refused, so it
+    // does not stay behind when the strategy changes.
+    it('drops a reference when the strategy stops taking workspace secrets', () => {
+      renderWith(secrets);
+      fireEvent.change(screen.getByTestId('material-source-1'), {
+        target: { value: 'secret' },
+      });
+      fireEvent.change(screen.getByTestId('material-secret-1'), {
+        target: { value: 'acme-oauth-client' },
+      });
+      fireEvent.change(screen.getByTestId('refresh-strategy'), {
+        target: { value: 'aws-sts-assume-role' },
+      });
+      expect(screen.queryByTestId('material-source-1')).not.toBeInTheDocument();
+      expect(screen.getByLabelText('Material value 1')).toBeInTheDocument();
+    });
+
+    // On a gateway without workspace secrets the dialog is the one it was.
+    it('offers no choice when the workspace has no secrets to read', () => {
+      renderWith(undefined);
+      expect(screen.queryByTestId('material-source-1')).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId('material-secret-help'),
+      ).not.toBeInTheDocument();
+    });
+  });
+
   it('holds nothing of what was typed once it has closed', () => {
     const modal = (isOpen: boolean) => (
       <ConfigureRefreshModal

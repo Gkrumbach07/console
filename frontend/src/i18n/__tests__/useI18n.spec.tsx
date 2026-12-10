@@ -32,7 +32,7 @@ describe('useI18n', () => {
     render(<InterpolationProbe />);
     expect(
       screen.getByText(
-        'Workspace "ws-1" and everything in it (sandboxes, providers, members) will be deleted.',
+        'Workspace "ws-1" and everything in it (sandboxes, providers, members) will be deleted. A workspace that still holds secrets is not deleted: delete its secrets first.',
       ),
     ).toBeInTheDocument();
   });

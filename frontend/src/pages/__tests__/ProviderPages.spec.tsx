@@ -41,6 +41,12 @@ jest.mock('../../api/providers', () => ({
   useConfigureProviderRefresh: () => idle,
   useRotateProviderCredential: () => idle,
   useDeleteProviderRefresh: () => idle,
+  useInlineProviderRefreshSecrets: () => idle,
+}));
+// The secrets Configure refresh can draw on. None are read here: what the
+// dialog does with them is covered where the dialog is.
+jest.mock('../../api/secrets', () => ({
+  useSecrets: () => ({ data: undefined }),
 }));
 jest.mock('../../api/rbac', () => ({
   useWorkspaceRole: () => ({ isWorkspaceAdmin: true }),

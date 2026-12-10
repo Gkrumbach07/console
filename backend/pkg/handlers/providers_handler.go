@@ -27,6 +27,12 @@ type ConfigureProviderRefreshBody struct {
 	CredentialKey      string            `json:"credentialKey"`
 	Strategy           string            `json:"strategy"`
 	SecretMaterialKeys []string          `json:"secretMaterialKeys,omitempty"`
+	// MaterialSecrets names the workspace secret that supplies a material
+	// key: key to secret name. The gateway wants each of these keys in
+	// SecretMaterialKeys too, so that a gateway from before workspace secrets
+	// refuses the request instead of ignoring the reference. The UI sends
+	// both; nothing is added to either here.
+	MaterialSecrets map[string]string `json:"materialSecrets,omitempty"`
 }
 
 // The profile a client writes, for import, update and lint, is
@@ -270,6 +276,7 @@ func (h *ProvidersHandler) ConfigureProviderRefresh(w http.ResponseWriter, r *ht
 		Strategy:           strategy,
 		Material:           body.Material,
 		SecretMaterialKeys: body.SecretMaterialKeys,
+		MaterialSecrets:    body.MaterialSecrets,
 	}
 	if body.ExpiresAtMs != nil {
 		t := time.UnixMilli(*body.ExpiresAtMs)
@@ -301,6 +308,24 @@ func (h *ProvidersHandler) RotateProviderCredential(w http.ResponseWriter, r *ht
 		r.PathValue("workspace"),
 		r.PathValue("name"),
 		body.CredentialKey,
+	)
+	if err != nil {
+		apiutils.WriteSDKError(w, err)
+		return
+	}
+	apiutils.WriteJSON(w, http.StatusOK, models.FromSDKRefreshStatus(status))
+}
+
+// InlineProviderRefreshSecrets gives one credential's refresh its own copy of
+// every workspace secret it references and drops the references
+// (InlineProviderRefreshSecrets). The request has no body: the provider and
+// the credential key are in the path.
+func (h *ProvidersHandler) InlineProviderRefreshSecrets(w http.ResponseWriter, r *http.Request) {
+	status, err := h.svc.Refresh().InlineSecrets(
+		r.Context(),
+		r.PathValue("workspace"),
+		r.PathValue("name"),
+		r.PathValue("credentialKey"),
 	)
 	if err != nil {
 		apiutils.WriteSDKError(w, err)

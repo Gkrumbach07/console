@@ -4,10 +4,15 @@ import { useState, useCallback } from 'react';
 // Whether it is secret is a property of the entry and not of the text of its
 // key. Kept by key, an entry stopped being secret the moment its key was
 // edited: its value was then shown as plain text and sent as plain material.
+//
+// A secret entry is typed in, or supplied by a workspace secret: secretName is
+// then the name of that secret ('' until one is chosen) and the entry has no
+// value of its own. undefined is an entry that is typed in.
 export type MaterialEntry = {
   key: string;
   value: string;
   secret: boolean;
+  secretName?: string;
 };
 
 export const useMaterialEntries = () => {
@@ -42,8 +47,25 @@ export const useMaterialEntries = () => {
     [update],
   );
 
+  // An entry that is no longer secret cannot come from a workspace secret:
+  // only secret material can.
   const toggleSecret = useCallback(
-    (index: number, secret: boolean) => update(index, { secret }),
+    (index: number, secret: boolean) =>
+      update(index, secret ? { secret } : { secret, secretName: undefined }),
+    [update],
+  );
+
+  // Takes an entry's value from the named workspace secret, or with undefined
+  // goes back to a value that is typed in. What was typed is dropped when a
+  // secret takes over: the request must not carry both.
+  const setSecretName = useCallback(
+    (index: number, secretName: string | undefined) =>
+      update(
+        index,
+        secretName === undefined
+          ? { secretName }
+          : { secretName, value: '', secret: true },
+      ),
     [update],
   );
 
@@ -60,13 +82,27 @@ export const useMaterialEntries = () => {
   }, []);
 
   // The material as the request carries it. An entry without a key is not
-  // material, and a key given twice keeps its last value.
+  // material, a key given twice keeps its last value, and an entry a
+  // workspace secret supplies is not here but in toMaterialSecrets.
   const toMaterialMap = useCallback(
     (): Record<string, string> =>
       Object.fromEntries(
         materialEntries
-          .filter((entry) => entry.key)
+          .filter((entry) => entry.key && entry.secretName === undefined)
           .map((entry) => [entry.key, entry.value]),
+      ),
+    [materialEntries],
+  );
+
+  // The material workspace secrets supply: material key to secret name. An
+  // entry with no secret chosen yet is left out; the form does not submit
+  // while there is one.
+  const toMaterialSecrets = useCallback(
+    (): Record<string, string> =>
+      Object.fromEntries(
+        materialEntries
+          .filter((entry) => entry.key && entry.secretName)
+          .map((entry) => [entry.key, entry.secretName as string]),
       ),
     [materialEntries],
   );
@@ -94,7 +130,9 @@ export const useMaterialEntries = () => {
     toggleSecret,
     reset,
     replace,
+    setSecretName,
     toMaterialMap,
+    toMaterialSecrets,
     getSecretMaterialKeys,
   };
 };

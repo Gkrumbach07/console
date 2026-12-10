@@ -244,6 +244,18 @@ export const deleteProviderRefresh = (
     { method: 'DELETE' },
   );
 
+// Gives one credential's refresh its own copy of every workspace secret it
+// references and drops the references (InlineProviderRefreshSecrets). The
+// credential key is a path segment here, as the provider's name is.
+export const inlineProviderRefreshSecrets = (
+  workspace: string,
+  name: string,
+  credentialKey: string,
+): Promise<CredentialRefreshStatus> =>
+  post<CredentialRefreshStatus>(
+    `/api/v1/workspaces/${encodeURIComponent(workspace)}/providers/${encodeURIComponent(name)}/refresh/${encodeURIComponent(credentialKey)}/inline-secrets`,
+  );
+
 // What configuring, running or removing a refresh makes stale: the refresh
 // status, and the provider itself. A refresh the gateway performs mints the
 // credential, so the keys a provider holds and their expiry times change with
@@ -281,6 +293,18 @@ export const useRotateProviderCredential = (
   return useMutation({
     mutationFn: (credentialKey: string) =>
       rotateProviderCredential(workspace, name, credentialKey),
+    onSuccess: () => invalidateProviderRefresh(queryClient, workspace, name),
+  });
+};
+
+export const useInlineProviderRefreshSecrets = (
+  workspace: string,
+  name: string,
+) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (credentialKey: string) =>
+      inlineProviderRefreshSecrets(workspace, name, credentialKey),
     onSuccess: () => invalidateProviderRefresh(queryClient, workspace, name),
   });
 };

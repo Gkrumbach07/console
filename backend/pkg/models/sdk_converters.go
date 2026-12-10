@@ -523,7 +523,42 @@ func FromSDKRefreshStatus(status *openshell.RefreshStatus) CredentialRefreshStat
 		FailureCode:          status.FailureCode,
 		ProviderErrorSubtype: status.ProviderErrorSubtype,
 		LastErrorAtMs:        timeToMs(status.LastErrorAt),
+		MaterialSecrets:      status.MaterialSecrets,
 	}
+}
+
+// FromSDKSecret converts a workspace secret. The SDK's type carries no value,
+// as the gateway's message does not.
+func FromSDKSecret(secret *openshell.Secret) Secret {
+	if secret == nil {
+		return Secret{}
+	}
+	out := Secret{
+		Metadata: ObjectMeta{
+			ID:              secret.ID,
+			Name:            secret.Name,
+			Workspace:       secret.Workspace,
+			Labels:          secret.Labels,
+			Annotations:     secret.Annotations,
+			CreatedAtMs:     timeToMs(secret.CreatedAt),
+			ResourceVersion: secret.ResourceVersion,
+		},
+		Description:      secret.Description,
+		ValueUpdatedAtMs: timeToMs(secret.ValueUpdatedAt),
+	}
+	// Set while a deletion has started and not finished: the gateway keeps
+	// the secret listed until its stored value is gone.
+	if secret.DeletionTimestamp != nil {
+		out.Metadata.DeletionTimestampMs = timeToMs(*secret.DeletionTimestamp)
+	}
+	if secret.RefreshUse != nil {
+		endpoints := secret.RefreshUse.AllowedEndpoints
+		if endpoints == nil {
+			endpoints = []string{}
+		}
+		out.RefreshUse = &SecretRefreshUse{AllowedEndpoints: endpoints}
+	}
+	return out
 }
 
 // sdkRecoveryActionString names what a failed refresh needs, the way the

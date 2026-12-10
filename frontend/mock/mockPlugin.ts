@@ -51,6 +51,12 @@ const routes: [string, RouteHandler][] = [
     ({ workspace }) => orEmpty(data.members[workspace] ?? []),
   ],
 
+  // Secrets
+  [
+    'GET /api/v1/workspaces/:workspace/secrets',
+    ({ workspace }) => orEmpty(data.secrets[workspace] ?? []),
+  ],
+
   // Providers (workspace scope)
   [
     'GET /api/v1/workspaces/:workspace/providers',

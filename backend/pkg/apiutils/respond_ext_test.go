@@ -137,6 +137,15 @@ func TestWriteSDKError(t *testing.T) {
 			wantMessage: "OpenShell gateway is unreachable",
 		},
 		{
+			// A gateway from before a feature does not have its calls. The UI
+			// says so instead of reporting a failure, so this is its own code.
+			name:        "Unimplemented",
+			err:         &openshell.StatusError{Code: openshell.ErrorUnimplemented, Message: "unknown method ListSecrets"},
+			wantHTTP:    http.StatusNotImplemented,
+			wantCode:    "not_implemented",
+			wantMessage: "unknown method ListSecrets",
+		},
+		{
 			name:        "Conflict",
 			err:         &openshell.StatusError{Code: openshell.ErrorConflict, Message: "version mismatch"},
 			wantHTTP:    http.StatusConflict,

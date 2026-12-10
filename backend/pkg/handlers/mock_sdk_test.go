@@ -23,6 +23,58 @@ type mockSDK struct {
 	health     mockSDKHealth
 	exec       mockSDKExec
 	files      mockSDKFiles
+	secrets    mockSDKSecrets
+}
+
+func (m *mockSDK) Secrets() openshell.SecretInterface { return &m.secrets }
+
+// mockSDKSecrets records what each call was given, so that a test can tell
+// what the handler sent from what it left out.
+type mockSDKSecrets struct {
+	listFn   func(ctx context.Context, workspace string, opts ...openshell.ListOptions) ([]*openshell.Secret, error)
+	getFn    func(ctx context.Context, workspace, name string) (*openshell.Secret, error)
+	createFn func(ctx context.Context, workspace string, secret *openshell.SecretCreate) (*openshell.Secret, error)
+	updateFn func(ctx context.Context, workspace, name string, update *openshell.SecretUpdate) (*openshell.Secret, error)
+	deleteFn func(ctx context.Context, workspace, name string) (*openshell.DeletionResult, error)
+}
+
+func (m *mockSDKSecrets) List(_ string, _ ...openshell.ListOptions) (*openshell.Pager[*openshell.Secret], error) {
+	panic("not implemented")
+}
+
+func (m *mockSDKSecrets) ListAll(ctx context.Context, workspace string, opts ...openshell.ListOptions) ([]*openshell.Secret, error) {
+	if m.listFn != nil {
+		return m.listFn(ctx, workspace, opts...)
+	}
+	return nil, nil
+}
+
+func (m *mockSDKSecrets) Get(ctx context.Context, workspace, name string) (*openshell.Secret, error) {
+	if m.getFn != nil {
+		return m.getFn(ctx, workspace, name)
+	}
+	return &openshell.Secret{Name: name, Workspace: workspace}, nil
+}
+
+func (m *mockSDKSecrets) Create(ctx context.Context, workspace string, secret *openshell.SecretCreate) (*openshell.Secret, error) {
+	if m.createFn != nil {
+		return m.createFn(ctx, workspace, secret)
+	}
+	return &openshell.Secret{Name: secret.Name, Workspace: workspace}, nil
+}
+
+func (m *mockSDKSecrets) Update(ctx context.Context, workspace, name string, update *openshell.SecretUpdate) (*openshell.Secret, error) {
+	if m.updateFn != nil {
+		return m.updateFn(ctx, workspace, name, update)
+	}
+	return &openshell.Secret{Name: name, Workspace: workspace}, nil
+}
+
+func (m *mockSDKSecrets) Delete(ctx context.Context, workspace, name string, _ ...openshell.DeleteOptions) (*openshell.DeletionResult, error) {
+	if m.deleteFn != nil {
+		return m.deleteFn(ctx, workspace, name)
+	}
+	return mockDeletionResult(true), nil
 }
 
 func (m *mockSDK) Sandboxes() openshell.SandboxInterface  { return &m.sandboxes }
@@ -362,6 +414,7 @@ type mockSDKRefresh struct {
 	getStatusFn func(ctx context.Context, workspace, provider, credentialKey string) ([]*openshell.RefreshStatus, error)
 	configureFn func(ctx context.Context, workspace string, config *openshell.RefreshConfig) (*openshell.RefreshStatus, error)
 	rotateFn    func(ctx context.Context, workspace, provider, credentialKey string) (*openshell.RefreshStatus, error)
+	inlineFn    func(ctx context.Context, workspace, provider, credentialKey string) (*openshell.RefreshStatus, error)
 	deleteFn    func(ctx context.Context, workspace, provider, credentialKey string) (bool, error)
 }
 
@@ -382,6 +435,13 @@ func (m *mockSDKRefresh) Configure(ctx context.Context, workspace string, config
 func (m *mockSDKRefresh) Rotate(ctx context.Context, workspace, provider, credentialKey string) (*openshell.RefreshStatus, error) {
 	if m.rotateFn != nil {
 		return m.rotateFn(ctx, workspace, provider, credentialKey)
+	}
+	return &openshell.RefreshStatus{CredentialKey: credentialKey}, nil
+}
+
+func (m *mockSDKRefresh) InlineSecrets(ctx context.Context, workspace, provider, credentialKey string) (*openshell.RefreshStatus, error) {
+	if m.inlineFn != nil {
+		return m.inlineFn(ctx, workspace, provider, credentialKey)
 	}
 	return &openshell.RefreshStatus{CredentialKey: credentialKey}, nil
 }

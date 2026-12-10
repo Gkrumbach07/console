@@ -39,6 +39,7 @@ type App struct { //nolint:govet // fieldalignment: readability over padding
 	policies   *handlers.PoliciesHandler
 	providers  *handlers.ProvidersHandler
 	sandboxes  *handlers.SandboxHandler
+	secrets    *handlers.SecretsHandler
 	services   *handlers.ServicesHandler
 	settings   *handlers.SettingsHandler
 	terminal   *handlers.TerminalHandler
@@ -78,6 +79,7 @@ func NewApp(
 	app.policies = handlers.NewPoliciesHandler(policySvc, configSvc)
 	app.providers = handlers.NewProvidersHandler(services.NewProviderService(sdkClient.Providers()))
 	app.sandboxes = handlers.NewSandboxHandler(sandboxSvc)
+	app.secrets = handlers.NewSecretsHandler(services.NewSecretService(sdkClient.Secrets()))
 	app.services = handlers.NewServicesHandler(services.NewServiceService(sdkClient.Services()))
 	app.settings = handlers.NewSettingsHandler(configSvc)
 	app.terminal = handlers.NewTerminalHandler(execSvc)
@@ -263,6 +265,15 @@ func (app *App) Routes() http.Handler {
 					r.Post("/providers/{name}/refresh", app.providers.ConfigureProviderRefresh)
 					r.Post("/providers/{name}/refresh/rotate", app.providers.RotateProviderCredential)
 					r.Delete("/providers/{name}/refresh", app.providers.DeleteProviderRefresh)
+					r.Post("/providers/{name}/refresh/{credentialKey}/inline-secrets", app.providers.InlineProviderRefreshSecrets)
+
+					// Workspace secrets. No route reveals a value: RevealSecret
+					// is for operators with an mTLS certificate, not for users.
+					r.Get("/secrets", app.secrets.ListSecrets)
+					r.Post("/secrets", app.secrets.CreateSecret)
+					r.Get("/secrets/{name}", app.secrets.GetSecret)
+					r.Patch("/secrets/{name}", app.secrets.UpdateSecret)
+					r.Delete("/secrets/{name}", app.secrets.DeleteSecret)
 
 					r.Get("/provider-profiles", app.providers.ListProviderProfiles)
 					r.Post("/provider-profiles", app.providers.ImportProviderProfiles)

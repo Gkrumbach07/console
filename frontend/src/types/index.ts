@@ -776,6 +776,11 @@ export type ConfigureProviderRefreshRequest = {
   strategy: RefreshStrategy;
   material?: Record<string, string>;
   secretMaterialKeys?: string[];
+  // Secret material a workspace secret supplies: material key to the name of
+  // the secret. The gateway wants each of these keys in secretMaterialKeys as
+  // well, so that a gateway from before workspace secrets refuses the request
+  // instead of ignoring the reference.
+  materialSecrets?: Record<string, string>;
   expiresAtMs?: number;
 };
 
@@ -805,6 +810,48 @@ export type CredentialRefreshStatus = {
   failureCode?: string;
   providerErrorSubtype?: string;
   lastErrorAtMs?: number;
+  // The workspace secrets this refresh draws on: material key to the name of
+  // the secret. Absent when it draws on none.
+  materialSecrets?: Record<string, string>;
+};
+
+// --- Workspace secrets ---
+
+// openshell.v1.SecretRefreshUse. The token endpoints a secret's value may be
+// sent to when it supplies a provider's refresh material, as the gateway
+// normalized them. Fixed when the secret is created.
+export type SecretRefreshUse = {
+  allowedEndpoints: string[];
+};
+
+// openshell.v1.Secret: a named value in a workspace that provider refresh
+// configurations can draw on. The gateway never injects it into a sandbox and
+// never returns its value, so there is no value here. A secret without
+// refreshUse is reveal-only: no refresh can use it.
+export type Secret = {
+  metadata: ObjectMeta;
+  description?: string;
+  refreshUse?: SecretRefreshUse;
+  valueUpdatedAtMs?: number;
+};
+
+// openshell.v1.CreateSecretRequest. The value is write-only.
+export type CreateSecretRequest = {
+  name: string;
+  value: string;
+  description?: string;
+  refreshUse?: SecretRefreshUse;
+  labels?: Record<string, string>;
+};
+
+// openshell.v1.UpdateSecretRequest. The gateway merges: a field that is absent
+// is left as it is, and labels, when present, replace the whole set (an empty
+// object removes them all).
+export type UpdateSecretRequest = {
+  value?: string;
+  description?: string;
+  labels?: Record<string, string>;
+  expectedResourceVersion?: number;
 };
 
 // --- Gateway ---
